@@ -1,0 +1,1 @@
+import { load } from './host.mjs'; const h = await load(); h.build(); h.call('start', 1, 0, 0, 7, 0, 0); h.call('step', 16667, 0, 0, 0, 0, 0, 0); h.call('look', 0, 900, 0, 0, -140, 0); for (let i = 0; i < 120; i++) h.call('render', 1024, 576, 0, 576);

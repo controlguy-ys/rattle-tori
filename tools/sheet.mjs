@@ -1,0 +1,5 @@
+// sheet.mjs OUT COLS WIDTH FILES.. : puts pictures side by side
+import { open } from './drive.mjs'; import fs from 'node:fs';
+const [out, cols, wide, ...files] = process.argv.slice(2), p = await open('http://localhost:8791/v18/style.css', { port: 9850 + (process.pid % 100) });
+const url = await p.eval(`(async () => { const l = await Promise.all(${JSON.stringify(files)}.map(async f => [f, await createImageBitmap(await (await fetch('/' + f)).blob())])), C = ${cols}, w = ${wide}, h = Math.round(w * l[0][1].height / l[0][1].width), c = document.createElement('canvas'); c.width = C * w; c.height = Math.ceil(l.length / C) * h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.font = '15px sans-serif'; l.forEach(([f, b], i) => { const x = i % C * w, y = Math.floor(i / C) * h; g.drawImage(b, x, y, w, h); g.fillStyle = '#ff0'; g.fillText(f.split('/').pop().slice(0, -4), x + 6, y + 16); }); return c.toDataURL('image/jpeg', .9); })()`);
+fs.writeFileSync(out, Buffer.from(url.split(',')[1], 'base64')); await p.close();

@@ -1,0 +1,8 @@
+// web.mjs PORT CHAPTER SECONDS [KEYS] : opens a chapter in a real Chrome, taps through what is said, and reports
+import { open } from './drive.mjs'; const [port, ch, secs, keys = ''] = process.argv.slice(2);
+const p = await open('http://localhost:8791/', { port: +port }), ready = "document.getElementById('go')?.disabled === false"; await p.until(ready, 15000);
+await p.eval(`localStorage.setItem('tori.save', JSON.stringify({ chapter: ${ch}, best: 20, shards: 5 })); window.old = 1`); p.send('Page.reload'); await p.sleep(500); await p.until('!window.old && ' + ready, 15000); if (ch === 'menu') { await p.shot('out/w_menu.jpg'); console.log(p.logs.join('|')); await p.close(); }
+const t0 = Date.now(); await p.eval("document.getElementById('go').click()"); await p.until("!document.getElementById('hud').hidden && !document.getElementById('loading').classList.contains('on')", 12000); const took = Date.now() - t0;
+const end = Date.now() + secs * 1000; let n = 0; while (Date.now() < end) { await p.tap(' ', 40); await p.sleep(220); if (keys && n++ % 4 === 3) for (const k of keys) await p.down(k); }
+const a = await p.eval('__stats.size[3]'); await p.sleep(2000); const b = await p.eval('__stats.size[3]'); await p.shot(`out/w_${ch}.jpg`);
+console.log(`ch${ch} start ${took} ms, ${(b - a) / 2} fps, size ${await p.eval('JSON.stringify(__stats.size)')}, worst strip ${await p.eval('__stats.ms.toFixed(1)')} ms, goal "${await p.eval("document.getElementById('goalText').textContent")}", keys "${await p.eval("document.getElementById('keys').textContent")}"`, p.logs.slice(0, 3).join('|')); await p.close();

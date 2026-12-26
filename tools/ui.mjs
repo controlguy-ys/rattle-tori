@@ -1,0 +1,6 @@
+// ui.mjs PORT CHAPTER MOBILE FILE KEYS.. : opens a chapter in a real Chrome and takes a picture
+import { open } from './drive.mjs'; const [port, ch, mobile, file, ms, ...keys] = process.argv.slice(2);
+const p = await open('http://localhost:8791/', { port: +port, mobile: mobile === '1', w: mobile === '1' ? 844 : 1280, h: mobile === '1' ? 390 : 720 }); await p.until("!document.getElementById('go').disabled", 25000);
+await p.eval(`localStorage.setItem('tori.save', JSON.stringify({ chapter: ${ch}, best: 7, shards: 5 }))`); await p.eval('window.old = 1'); p.send('Page.reload'); await p.sleep(700); await p.until("!window.old && !document.getElementById('go')?.disabled", 20000); if (file.includes('menu')) { await p.sleep(1500); await p.shot(file); await p.close(); process.exit(0); }
+await p.eval("document.getElementById('go').click()"); if (mobile === '1') {  } const t = Date.now(); while (Date.now() - t < +ms) { await p.eval("dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }))"); await p.sleep(140); }
+for (const k of keys) { await p.down(k); } if (keys.length) await p.sleep(900); await p.shot(file); console.log(file, await p.eval('JSON.stringify([__stats.size, __stats.ms])'), await p.eval("document.getElementById('goalText').textContent"), p.logs.slice(0, 3).join('|')); await p.close();

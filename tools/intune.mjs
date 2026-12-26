@@ -1,0 +1,2 @@
+// intune.mjs MP3 ID [AUDIO_JS] : writes next to a recorded theme what should sound when, for intune.py
+import fs from 'node:fs'; const [mp3, id, src = '../web/v18/audio.js'] = process.argv.slice(2), S = (await import(src.startsWith('.') ? src : 'file:///' + src)).score(+id), s = 60 / S.bpm, DRUM = 'kshxfwqpDSRCWbt'; fs.writeFileSync(mp3 + '.json', JSON.stringify(S.ev.filter(e => !DRUM.includes(e[1]) || e[1].length > 1).map(([b, k, m, d]) => [b * s, d * s, m, k])));

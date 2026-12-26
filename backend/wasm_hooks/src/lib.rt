@@ -1,0 +1,543 @@
+//! Prints the optimizer's Mid IR and every static as text, one token per field. The WebAssembly
+//! translator reads that text. The compiler writes the same x86-64 code with or without it.
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+use base::ItemId;
+use ids::{Atomic, Run};
+use machine::{Float, FloatUn, Scale, Size, Width};
+use mid::{
+    Addr, Base, BinOp, BlockOp, Cond, DivOp, FloatCond, FloatOp, Func, Index, Inst, LaneOp, Operand,
+    Otherwise, Reg, Term, Test, ThreeOp, UnOp, Work,
+};
+use o3_graph::{Graph, Target};
+use object::{Contents, Data, Definition, Runtime, Symbol};
+use std::cell::RefCell;
+use std::fmt::Write as _;
+use std::io::{self, Write as _};
+use std::sync::Mutex;
+
+struct Current {
+    id: u64,
+    tables: String,
+}
+
+thread_local! {
+    static CURRENT: RefCell<Current> = RefCell::new(Current { id: 0, tables: String::new() });
+}
+
+static PRINTING: Mutex<()> = Mutex::new(());
+
+fn print(text: &str) {
+    let _held = PRINTING.lock();
+    io::stdout()
+        .write_all(text.as_bytes())
+        .and_then(|_| io::stdout().flush())
+        .expect("can't print a record");
+}
+
+/// Lowering is done with this function.
+pub fn lowered(id: &ItemId, graph: &Graph) {
+    let mut out = String::new();
+    for callee in &graph.callees {
+        let _ = write!(out, "callee ");
+        match callee.target {
+            Target::Symbol(it) => symbol(&mut out, it),
+            Target::Descriptor => out.push_str("descriptor 0"),
+            Target::Code => out.push_str("code 0"),
+            Target::Atomic(it) => atomic(&mut out, it),
+            Target::ReleaseStore(w) => {
+                let _ = write!(out, "release {}", width(w));
+            }
+            Target::ThreadOffset => out.push_str("threadoffset 0"),
+            Target::Opaque => out.push_str("opaque 0"),
+            Target::Pause => out.push_str("pause 0"),
+        }
+        let _ = writeln!(out, " {} {}", callee.parameters.len, callee.results.len);
+    }
+    for it in &graph.symbols {
+        out.push_str("symbol ");
+        symbol(&mut out, *it);
+        out.push('\n');
+    }
+    CURRENT.with_borrow_mut(|it| {
+        it.id = id.to_bits();
+        it.tables = out;
+    });
+}
+
+/// The function as the machine independent passes leave it.
+pub fn simplified(f: &Func) {
+    let mut out = String::new();
+    CURRENT.with_borrow(|it| {
+        let _ = writeln!(out, "fn {:x} {} {}", it.id, f.area, f.nregs);
+        out.push_str(&it.tables);
+    });
+    out.push_str("params");
+    for row in 0..f.params.len {
+        reg(&mut out, f.results[(f.params.first + row) as usize]);
+    }
+    out.push('\n');
+    for number in 0..f.nblocks {
+        let block = &f.blocks[number];
+        let _ = writeln!(out, "block {}", number);
+        for row in 0..block.insts.len {
+            inst(&mut out, f, &f.insts[(block.insts.first + row) as usize]);
+        }
+        term(&mut out, f, &block.term);
+    }
+    out.push_str("end\n");
+    print(&out);
+}
+
+/// Everything that the linker is given.
+pub fn defined(all: &[Definition]) {
+    let mut out = String::new();
+    for it in all {
+        out.push_str("def ");
+        symbol(&mut out, it.symbol());
+        let _ = write!(out, " {} ", it.declaration().name().as_str().replace(' ', "_"));
+        match it.contents() {
+            Contents::Code(code) => {
+                let _ = writeln!(out, "code {}", code.bytes().len());
+            }
+            Contents::Constant(value) => data(&mut out, "constant", value),
+            Contents::Variable(value) => data(&mut out, "variable", value),
+            Contents::Zeroed(size, align) => {
+                let _ = writeln!(out, "zeroed {} {}", size, align);
+            }
+            Contents::ThreadLocal(size, align) => {
+                let _ = writeln!(out, "local {} {}", size, align);
+            }
+            Contents::Cache(size, align) => {
+                let _ = writeln!(out, "cache {} {}", size, align);
+            }
+        }
+    }
+    print(&out);
+}
+
+fn data(out: &mut String, kind: &str, value: &Data) {
+    let bytes = value.bytes().to_vec();
+    let _ = write!(out, "{} {} {} ", kind, bytes.len(), value.align());
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    out.push('x');
+    for byte in &bytes {
+        out.push(DIGITS[(byte >> 4) as usize] as char);
+        out.push(DIGITS[(byte & 15) as usize] as char);
+    }
+    for it in value.pointers() {
+        let _ = write!(out, " {} ", it.offset());
+        symbol(out, it.target());
+        let _ = write!(out, " {}", it.addend());
+    }
+    out.push('\n');
+}
+
+fn symbol(out: &mut String, it: Symbol) {
+    let (kind, id) = match it {
+        Symbol::Function(id) => ("function", id.to_bits()),
+        Symbol::Static(id) => ("static", id.to_bits()),
+        Symbol::ThreadLocal(id) => ("threadlocal", id.to_bits()),
+        Symbol::Recipe(id) => ("recipe", id.to_bits()),
+        Symbol::Thunk(id) => ("thunk", id.to_bits()),
+        Symbol::Descriptors(id) => ("descriptors", id.to_bits()),
+        Symbol::Shortcut(id) => ("shortcut", id.to_bits()),
+        Symbol::Marker(_) => ("marker", 0),
+        Symbol::Runtime(Runtime::SystemCall(id)) => ("syscall", id.to_bits()),
+        Symbol::Runtime(it) => (runtime(it), 0),
+    };
+    let _ = write!(out, "{} {:x}", kind, id);
+}
+
+fn runtime(it: Runtime) -> &'static str {
+    match it {
+        Runtime::Panic => "rt_panic",
+        Runtime::Overflow => "rt_overflow",
+        Runtime::Copy => "rt_copy",
+        Runtime::Fill => "rt_fill",
+        Runtime::Compare => "rt_compare",
+        Runtime::Remainder => "rt_remainder",
+        Runtime::MapPages => "rt_map",
+        Runtime::UnmapPages => "rt_unmap",
+        Runtime::RemapPages => "rt_remap",
+        Runtime::Settings => "rt_settings",
+        _ => "rt_other",
+    }
+}
+
+fn atomic(out: &mut String, it: Atomic) {
+    let (name, w) = match it {
+        Atomic::None => ("atomic_none", 0),
+        Atomic::Load => ("atomic_load", 64),
+        Atomic::LoadAt { w } => ("atomic_load", width(w)),
+        Atomic::AddAt { w } => ("atomic_add", width(w)),
+        Atomic::SwapAt { w } => ("atomic_swap", width(w)),
+        Atomic::CompareSwapAt { w } => ("atomic_cas", width(w)),
+    };
+    let _ = write!(out, "{} {}", name, w);
+}
+
+fn width(w: Width) -> u32 {
+    match w {
+        Width::W8 => 8,
+        Width::W16 => 16,
+        Width::W32 => 32,
+        Width::W64 => 64,
+    }
+}
+
+fn size(s: Size) -> u32 {
+    match s {
+        Size::S32 => 32,
+        Size::S64 => 64,
+    }
+}
+
+fn float(f: Float) -> u32 {
+    match f {
+        Float::F32 => 32,
+        Float::F64 => 64,
+    }
+}
+
+fn reg(out: &mut String, it: Reg) {
+    let _ = write!(out, " r{}", it.id);
+}
+
+fn operand(out: &mut String, it: Operand) {
+    match it {
+        Operand::Reg { reg: it } => reg(out, it),
+        Operand::Imm { bits } => {
+            let _ = write!(out, " {}", bits);
+        }
+    }
+}
+
+fn address(out: &mut String, it: Addr) {
+    match it.base {
+        Base::Reg { reg: it } => reg(out, it),
+        Base::Area => out.push_str(" area"),
+    }
+    match it.index {
+        Index::None => out.push_str(" - 0"),
+        Index::Scaled { reg: it, scale } => {
+            reg(out, it);
+            out.push_str(match scale {
+                Scale::X1 => " 0",
+                Scale::X2 => " 1",
+                Scale::X4 => " 2",
+                Scale::X8 => " 3",
+            });
+        }
+    }
+    let _ = write!(out, " {}", it.disp);
+}
+
+fn cond(it: Cond) -> &'static str {
+    match it {
+        Cond::Eq => "eq",
+        Cond::Ne => "ne",
+        Cond::Ult => "ult",
+        Cond::Ule => "ule",
+        Cond::Ugt => "ugt",
+        Cond::Uge => "uge",
+        Cond::Slt => "slt",
+        Cond::Sle => "sle",
+        Cond::Sgt => "sgt",
+        Cond::Sge => "sge",
+    }
+}
+
+fn float_cond(it: FloatCond) -> &'static str {
+    match it {
+        FloatCond::Eq => "eq",
+        FloatCond::Ne => "ne",
+        FloatCond::Lt => "lt",
+        FloatCond::Le => "le",
+    }
+}
+
+fn test(out: &mut String, it: &Test) {
+    match *it {
+        Test::Int { cond: c, w, lhs, rhs } => {
+            let _ = write!(out, " int {} {}", cond(c), width(w));
+            operand(out, lhs);
+            operand(out, rhs);
+        }
+        Test::Float { cond: c, f, lhs, rhs } => {
+            let _ = write!(out, " float {} {}", float_cond(c), float(f));
+            reg(out, lhs);
+            reg(out, rhs);
+        }
+    }
+}
+
+fn float_op(it: FloatOp) -> &'static str {
+    match it {
+        FloatOp::Add => "add",
+        FloatOp::Sub => "sub",
+        FloatOp::Mul => "mul",
+        FloatOp::Div => "div",
+        FloatOp::Of { op } => match op {
+            FloatUn::Sqrt => "sqrt",
+            FloatUn::Trunc => "trunc",
+            FloatUn::Floor => "floor",
+            FloatUn::Ceil => "ceil",
+            FloatUn::Round => "round",
+            FloatUn::RoundEven => "nearest",
+        },
+    }
+}
+
+fn bin(it: BinOp) -> &'static str {
+    match it {
+        BinOp::Add => "add",
+        BinOp::Sub => "sub",
+        BinOp::Mul => "mul",
+        BinOp::MulHigh => "mulhu",
+        BinOp::And => "and",
+        BinOp::Or => "or",
+        BinOp::Xor => "xor",
+        BinOp::Shl => "shl",
+        BinOp::Shr => "shr",
+        BinOp::Sar => "sar",
+        BinOp::Rol => "rol",
+        BinOp::Deposit => "deposit",
+        BinOp::Extract => "extract",
+        BinOp::MulHighSigned => "mulhs",
+    }
+}
+
+fn un(it: UnOp) -> &'static str {
+    match it {
+        UnOp::Not => "not",
+        UnOp::LeadingZeros => "clz",
+        UnOp::TrailingZeros => "ctz",
+        UnOp::CountOnes => "popcnt",
+        UnOp::Reciprocal => "reciprocal",
+        UnOp::SwapBytes => "bswap",
+        UnOp::Prefetch => "prefetch",
+    }
+}
+
+fn operands(out: &mut String, f: &Func, run: Run) {
+    let _ = write!(out, " {}", run.len);
+    for row in 0..run.len {
+        operand(out, f.operands[(run.first + row) as usize]);
+    }
+}
+
+fn inst(out: &mut String, f: &Func, it: &Inst) {
+    match *it {
+        Inst::Nop => return,
+        Inst::Move { dst, src } => {
+            out.push_str("mov");
+            reg(out, dst);
+            operand(out, src);
+        }
+        Inst::Bin { op, s, dst, lhs, rhs } => {
+            let _ = write!(out, "bin {} {}", bin(op), size(s));
+            reg(out, dst);
+            operand(out, lhs);
+            operand(out, rhs);
+        }
+        Inst::Div { op, s, dst, lhs, rhs } => {
+            let name = match op {
+                DivOp::Div => "divu",
+                DivOp::Rem => "remu",
+                DivOp::SignedDiv => "divs",
+                DivOp::SignedRem => "rems",
+            };
+            let _ = write!(out, "div {} {}", name, size(s));
+            reg(out, dst);
+            operand(out, lhs);
+            operand(out, rhs);
+        }
+        Inst::Un { op, s, dst, src } => {
+            let _ = write!(out, "un {} {}", un(op), size(s));
+            reg(out, dst);
+            reg(out, src);
+        }
+        Inst::Zext { from, dst, src } => {
+            let _ = write!(out, "zext {}", width(from));
+            reg(out, dst);
+            reg(out, src);
+        }
+        Inst::Sext { from, to, dst, src } => {
+            let _ = write!(out, "sext {} {}", width(from), size(to));
+            reg(out, dst);
+            reg(out, src);
+        }
+        Inst::AssumeFits { dst, src, .. } | Inst::AssumeIs { dst, src, .. } => {
+            out.push_str("mov");
+            reg(out, dst);
+            reg(out, src);
+        }
+        Inst::Set { test: ref t, dst } => {
+            out.push_str("set");
+            reg(out, dst);
+            test(out, t);
+        }
+        Inst::Select { test: ref t, dst, yes, no } => {
+            out.push_str("select");
+            reg(out, dst);
+            operand(out, yes);
+            operand(out, no);
+            test(out, t);
+        }
+        Inst::Lea { dst, addr } => {
+            out.push_str("lea");
+            reg(out, dst);
+            address(out, addr);
+        }
+        Inst::Load { w, dst, addr } => {
+            let _ = write!(out, "load {}", width(w));
+            reg(out, dst);
+            address(out, addr);
+        }
+        Inst::Store { w, addr, src } => {
+            let _ = write!(out, "store {}", width(w));
+            address(out, addr);
+            operand(out, src);
+        }
+        Inst::Copy { dst, src, len, .. } => {
+            let _ = write!(out, "copy {}", len);
+            address(out, dst);
+            address(out, src);
+        }
+        Inst::FloatBin { op, f: format, dst, lhs, rhs } => {
+            let _ = write!(out, "fbin {} {}", float_op(op), float(format));
+            reg(out, dst);
+            reg(out, lhs);
+            reg(out, rhs);
+        }
+        Inst::FloatNeg { f: format, dst, src } => {
+            let _ = write!(out, "fneg {}", float(format));
+            reg(out, dst);
+            reg(out, src);
+        }
+        Inst::IntToFloat { f: format, s, dst, src } => {
+            let _ = write!(out, "itof {} {}", float(format), size(s));
+            reg(out, dst);
+            reg(out, src);
+        }
+        Inst::FloatToInt { f: format, s, dst, src } => {
+            let _ = write!(out, "ftoi {} {}", float(format), size(s));
+            reg(out, dst);
+            reg(out, src);
+        }
+        Inst::FloatToFloat { to, dst, src } => {
+            let _ = write!(out, "ftof {}", float(to));
+            reg(out, dst);
+            reg(out, src);
+        }
+        Inst::Call { callee, args, results } => {
+            let _ = write!(out, "call {}", callee.id);
+            operands(out, f, args);
+            let _ = write!(out, " {}", results.len);
+            for row in 0..results.len {
+                reg(out, f.results[(results.first + row) as usize]);
+            }
+        }
+        Inst::Havoc { .. } => return,
+        Inst::Lanes { ref op, w, dst, lhs, rhs } => {
+            let _ = write!(out, "lanes {} {}", lane(op), width(w));
+            reg(out, dst);
+            operand(out, lhs);
+            operand(out, rhs);
+        }
+        Inst::Address { dst, at } => {
+            let _ = write!(out, "addr {}", at);
+            reg(out, dst);
+        }
+        Inst::Bulk { dst, src, len, within } => {
+            out.push_str(match within.work {
+                Work::Move => "bulk move",
+                Work::Up => "bulk up",
+                Work::Down => "bulk down",
+            });
+            reg(out, dst);
+            reg(out, src);
+            reg(out, len);
+        }
+        Inst::Three { op, dst, a, b, c } => {
+            match op {
+                ThreeOp::Fma { f: format } => {
+                    let _ = write!(out, "three fma {}", float(format));
+                }
+                ThreeOp::Sum { less } => {
+                    let _ = write!(out, "three sum {}", less as u32);
+                }
+                ThreeOp::Carry { less } => {
+                    let _ = write!(out, "three carry {}", less as u32);
+                }
+                ThreeOp::Divide { rest } => {
+                    let _ = write!(out, "three divide {}", rest as u32);
+                }
+            }
+            reg(out, dst);
+            reg(out, a);
+            reg(out, b);
+            reg(out, c);
+        }
+        Inst::Block { op, .. } => {
+            out.push_str(match op {
+                BlockOp::FusedSingles => "unsupported fused_singles",
+                BlockOp::FusedDoubles => "unsupported fused_doubles",
+            });
+        }
+    }
+    out.push('\n');
+}
+
+fn lane(it: &LaneOp) -> String {
+    match *it {
+        LaneOp::Each { op } => format!("each_{}", bin(op)),
+        LaneOp::Test { cond: c } => format!("test_{}", cond(c)),
+        LaneOp::Float { op } => format!("float_{}", float_op(op)),
+        LaneOp::FloatTest { cond: c } => format!("floattest_{}", float_cond(c)),
+        LaneOp::Lowest { op } => format!("lowest_{}", float_op(op)),
+        LaneOp::FloatChoose { greater } => String::from(if greater { "fmax" } else { "fmin" }),
+        LaneOp::Vector { op } => format!("vector_{}", op as u32),
+        LaneOp::Pick { low, high } => format!("pick_{}_{}", low, high),
+        LaneOp::ShiftAnd { left, count } => format!("shiftand_{}_{}", left as u32, count),
+        LaneOp::Choose { cond: c } => format!("choose_{}", cond(c)),
+        LaneOp::Lookup { high } => format!("lookup_{}", high as u32),
+        LaneOp::Slide { skip } => format!("slide_{}", skip),
+    }
+}
+
+fn term(out: &mut String, f: &Func, it: &Term) {
+    match *it {
+        Term::Jump { to } => {
+            let _ = write!(out, "jump {}", to.id);
+        }
+        Term::Branch { test: ref t, yes, no } => {
+            let _ = write!(out, "branch {} {}", yes.id, no.id);
+            test(out, t);
+        }
+        Term::Switch { on, cases, otherwise } => {
+            out.push_str("switch");
+            reg(out, on);
+            match otherwise {
+                Otherwise::Stuck => out.push_str(" -1"),
+                Otherwise::Goto { to } => {
+                    let _ = write!(out, " {}", to.id);
+                }
+            }
+            let _ = write!(out, " {}", cases.len);
+            for row in 0..cases.len {
+                let case = f.cases[(cases.first + row) as usize];
+                let _ = write!(out, " {} {}", case.key, case.to.id);
+            }
+        }
+        Term::Return { values } => {
+            out.push_str("return");
+            operands(out, f, values);
+        }
+        Term::Stuck => out.push_str("stuck"),
+    }
+    out.push('\n');
+}

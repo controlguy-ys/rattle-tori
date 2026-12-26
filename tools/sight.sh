@@ -1,0 +1,6 @@
+#!/bin/bash
+# sight.sh : how often scenery comes between the camera and the robot while one plays, chapter by chapter
+cd "$(dirname "$0")/.."; mkdir -p out/sight; rm -f out/sight/*
+run() { timeout 500 node tools/bot.mjs $1 --fast --sight --clumsy=3 > out/sight/$1.txt 2>&1; }; export -f run
+echo $(seq 1 19) $(seq 22 32) $(seq 33 36) 43 37 38 39 44 40 41 42 | tr ' ' '\n' | xargs -P 12 -I{} bash -c 'run {}'
+node -e "const fs = require('fs'); let n = 0, hid = 0, c = 0, near = 0, thru = 0, inn = 0; const close = []; const all = []; for (const f of fs.readdirSync('out/sight')) { const m = fs.readFileSync('out/sight/' + f, 'utf8').match(/SIGHT (.*)/); if (!m) { console.log('no end', f); continue; } const s = JSON.parse(m[1]); n += s.n; thru += s.through; inn += s.in; near += s.near; if (s.near) close.push('ch' + parseInt(f) + ' ' + (s.near / 60).toFixed(1) + ' s'); hid += s.hid; c += s.count; for (const l of s.long) all.push([l[0], 'ch' + parseInt(f), ...l.slice(1)]); } console.log('hidden', (100 * hid / n).toFixed(1) + '% of', (n / 3600).toFixed(0), 'min of play,', c, 'times longer than 0.35 s; nearer than 1.7:', (near / 60).toFixed(1), 's', close.join(', ')); console.log('scenes whose camera goes through the robot:', thru, 'for', (inn / 60).toFixed(1), 's'); for (const a of all.sort((a, b) => b[0] - a[0]).slice(0, 16)) console.log(a.join('\t'))"

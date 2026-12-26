@@ -1,0 +1,3 @@
+// cost.mjs CHAPTER.. : how long one picture takes in each world, in this process alone
+import { load } from './host.mjs'; const h = await load();
+for (const ch of process.argv.slice(2)) { h.start(+ch, 0, 24, 7); for (let i = 0; i < 420; i++) { h.call('step', 16667, 0, 0, 0, i % 20 === 19 ? 16 : 0, 0, 0); h.turn(); } for (let i = 0; i < 6; i++) h.call('render', 1136, 576, 0, 576); const t = performance.now(); for (let i = 0; i < 6; i++) h.call('render', 1136, 576, 0, 576); console.log('ch', ch, ((performance.now() - t) / 6).toFixed(1), 'ms', 'inst', h.call('stats', 12), 'spr', h.call('stats', 13), 'tris', h.call('stats', 0)); }

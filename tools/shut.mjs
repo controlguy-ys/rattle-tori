@@ -1,0 +1,3 @@
+// shut.mjs PORT.. : closes test browsers of this folder that a time limit left open
+for (const port of process.argv.slice(2)) try { const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(), list = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (!list.some(t => /localhost:879/.test(t.url))) { console.log(port, 'not ours'); continue; } const ws = new WebSocket(v.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); ws.send(JSON.stringify({ id: 1, method: 'Browser.close' })); await new Promise(r => setTimeout(r, 600)); console.log(port, 'closed'); } catch { /* nobody there */ }
+process.exit(0);

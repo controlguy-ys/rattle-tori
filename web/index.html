@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tori and the Dark Lighthouse</title>
+<meta name="claude:search" content="A ray-traced 3D story adventure game written in Rattle, running on the graphics card through WebGPU. Tori, a small delivery robot in an acorn cap, runs, glides and swims through floating isles, snow, desert, a haunted wood, the deep sea and a city in the rain, sharing light with dark lanterns across seventeen chapters. Mirrors, glass, water, soft shadows and bounced light are traced live, with a Garden of Light to explore and a key that compares ray tracing on and off. English and Korean.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Gowun+Dodum&family=Jua&family=Nunito:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="v18/style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="rays" hidden aria-label="Game"></canvas>
+  <canvas id="view" aria-label="Game"></canvas>
+  <canvas id="bloom" aria-hidden="true"></canvas>
+  <div id="bars" aria-hidden="true"><i></i><i></i></div>
+  <div id="danger" aria-hidden="true"></div>
+
+  <section id="hud" hidden>
+    <div id="left">
+      <div id="light"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 17c0-8 6-12 12-12s12 4 12 12z" fill="#a9683c"/><path d="M6 16h28v4H6z" fill="#8a5230"/><path d="M10 20h20c0 9-6 14-10 14S10 29 10 20z" fill="#fff3da"/><path d="M19 1h2v5h-2z" fill="#7a4a2e"/></svg><div id="gauge" role="meter" data-l="light" aria-valuemin="0" aria-valuemax="100"><b></b></div></div>
+      <div id="counts"><span id="seeds" title="Star seeds" data-l="seeds"><i></i><span>0</span></span><span id="shards" title="Memory shards" data-l="shards"><i></i><span>0/24</span></span></div>
+      <output id="fps" hidden></output>
+    </div>
+    <div id="right">
+      <div id="saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.7 6 6.5.7-4.9 4.4 1.4 6.4L12 16.7 6.3 20l1.4-6.4-4.9-4.4 6.5-.7z"/></svg><span data-t="saved"></span></div>
+      <button id="photoGo" class="round" data-l="photo" data-k="P"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 7.7 7H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2.7L15 5zm3 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
+      <button id="pause" class="round" data-l="menu" data-k="Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button>
+    </div>
+    <div id="marker"><i></i><span></span></div>
+  </section>
+
+  <div id="high"><div id="goal" class="go"><p id="goalText"></p><p id="goalCount"></p><div id="goalBar" hidden><b></b></div></div><div id="toast" aria-live="polite"></div></div>
+  <div id="card" aria-live="polite"><p></p><h2></h2></div>
+  <div id="low">
+    <button id="prompt" data-b="2" tabindex="-1"><kbd>E</kbd><span></span></button>
+    <p id="keys"></p>
+    <div id="line" hidden><b></b><p><span></span><span></span></p><button id="autoGo" tabindex="-1" data-l="autoLines" data-k="T"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12l8-6zM12 6v12l8-6z"/></svg></button><i></i></div>
+  </div>
+  <div id="choice" hidden><button data-b="32"></button><button data-b="64"></button></div>
+  <div id="credits" hidden></div>
+
+  <div id="touch" hidden>
+    <div id="stick"><i></i></div>
+    <button id="tJump" data-b="1"><span data-t="jump"></span><span data-t="beat"></span></button><button id="tUse" data-b="2" data-t="share"></button><button id="tPulse" data-b="4" data-t="pulse"></button><button id="tDim" data-b="8" data-t="dim"></button><button id="tRest" data-b="128" data-t="rest"></button>
+  </div>
+
+  <button id="lens"><kbd>R</kbd><span></span></button>
+
+  <section id="title">
+    <div id="tongue" role="group" data-l="language"><button data-lang="en" lang="en">English</button><button data-lang="ko" lang="ko">한국어</button></div>
+    <div id="logo"><h1 data-t="logo">Tori and the<br>Dark Lighthouse</h1></div>
+    <div id="menu">
+      <button id="go" data-first disabled data-t="loading">Painting the sky</button>
+      <div id="more">
+        <button id="toChapters" hidden data-t="chapters"></button><button id="toJournal" hidden data-t="journal"></button><button id="toSettings" hidden data-t="settings"></button>
+        <button id="garden" class="rayonly" hidden data-t="garden"></button><button id="fresh" hidden data-t="fresh"></button>
+      </div>
+    </div>
+  </section>
+
+  <div id="loading" role="status" data-l="loading"><div id="haze" aria-hidden="true"><i></i><i></i><i></i></div><h2></h2><i id="thread"></i></div>
+
+  <section id="sheet" hidden role="dialog" aria-modal="true" data-l="menu">
+    <div id="book">
+      <nav id="tabs" role="tablist" data-l="menu">
+        <button id="tabRest" role="tab" data-tab="rest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span data-t="resume"></span></button>
+        <button id="tabJournal" role="tab" data-tab="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zm3 4v2h6V8zm0 4v2h4v-2z"/><path d="M18.5 7H20v13a1 1 0 0 1-1 1h-1.5z" opacity=".6"/></svg><span data-t="journal"></span></button>
+        <button id="tabSettings" role="tab" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9.2a2.8 2.8 0 0 1 5.4 0H20v2h-1.4a2.8 2.8 0 0 1-5.4 0H4zM4 16h1.4a2.8 2.8 0 0 1 5.4 0H20v2h-9.2a2.8 2.8 0 0 1-5.4 0H4z"/></svg><span data-t="settings"></span></button>
+        <button id="tabChapters" role="tab" data-tab="chapters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg><span data-t="chapters"></span></button>
+        <button id="tabQuit" role="tab" data-tab="quit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 3.5 11H6v8.5h4.5V14h3v5.5H18V11h2.5z"/></svg><span data-t="quit"></span></button>
+      </nav>
+      <div id="paper" role="tabpanel"><div id="chips" role="tablist"></div><div id="page" data-enter></div></div>
+      <button id="shut" data-l="close" data-k="Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.7 5.3 12 10.6l5.3-5.3 1.4 1.4L13.4 12l5.3 5.3-1.4 1.4L12 13.4l-5.3 5.3-1.4-1.4L10.6 12 5.3 6.7z"/></svg></button>
+    </div>
+  </section>
+
+  <section id="log" hidden role="dialog" aria-modal="true" data-l="log">
+    <div class="paper"><header><h2 data-t="log"></h2><button id="logClose" data-l="close" data-k="L"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.7 5.3 12 10.6l5.3-5.3 1.4 1.4L13.4 12l5.3 5.3-1.4 1.4L12 13.4l-5.3 5.3-1.4-1.4L10.6 12 5.3 6.7z"/></svg></button></header><div id="logLines" class="scroll" role="log"></div></div>
+  </section>
+
+  <section id="ask" hidden role="alertdialog" aria-modal="true" aria-labelledby="askText">
+    <div class="paper"><p id="askText"></p><div><button id="askNo" data-t="cancel"></button><button id="askYes" class="main"></button></div></div>
+  </section>
+
+  <section id="photo" hidden>
+    <p id="photoHint"></p>
+    <div id="photoBar">
+      <div id="fPick"><button id="fLess" tabindex="-1" data-l="filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5v14l-8-7z"/></svg></button><output id="fName"></output><button id="fMore" tabindex="-1" data-l="filter" data-k="F"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14l8-7z"/></svg></button></div>
+      <button id="fFrame" tabindex="-1" data-l="frame" data-k="G" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zm3 3v10h10V7z" fill-rule="evenodd"/></svg></button><button id="fShoot" tabindex="-1" data-l="shutter" data-k="Space"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 7.7 7H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2.7L15 5zm3 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button><button id="fHide" tabindex="-1" data-l="hide" data-k="H"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c5 0 8.5 4 9.5 6-1 2-4.5 6-9.5 6s-8.5-4-9.5-6C3.5 10 7 6 12 6zm0 2.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM5 3.6 20.4 19 19 20.4 3.6 5z" fill-rule="evenodd"/></svg></button><button id="fClose" tabindex="-1" data-l="close" data-k="Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.7 5.3 12 10.6l5.3-5.3 1.4 1.4L13.4 12l5.3 5.3-1.4 1.4L12 13.4l-5.3 5.3-1.4-1.4L10.6 12 5.3 6.7z"/></svg></button>
+    </div>
+    <button id="pUp" tabindex="-1" data-l="up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6l7 8H5z"/><path d="M5 16h14v2H5z"/></svg></button><button id="pDown" tabindex="-1" data-l="down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18l7-8H5z"/><path d="M5 6h14v2H5z"/></svg></button>
+  </section>
+  <svg id="tints" aria-hidden="true"><filter id="moonlight" color-interpolation-filters="sRGB"><feColorMatrix values=".5 .24 .06 0 -.03  .1 .66 .16 0 -.02  .14 .24 .8 0 .06  0 0 0 1 0"/></filter></svg>
+  <div id="photoFrame" hidden aria-hidden="true"></div>
+  <div id="flash" hidden aria-hidden="true"></div>
+</main>
+<script type="module" src="v18/game.js"></script>
+</body>
+</html>

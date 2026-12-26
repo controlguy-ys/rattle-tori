@@ -1,0 +1,6 @@
+import { open } from './drive.mjs'; const p = await open('http://localhost:8791/'); const t0 = Date.now(), say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1), ...a);
+say('ready', await p.until("!document.getElementById('go').disabled")); await p.sleep(1200); await p.shot('out/p0.jpg');
+const b = await p.eval("(()=>{const r=document.getElementById('go').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()"); await p.click(...b); await p.sleep(3200); await p.shot('out/p1.jpg');
+for (let i = 0; i < 4; i++) { await p.tap(' '); await p.sleep(400); } say('to chapter 1', await p.until("document.getElementById('line').hidden === false && !document.getElementById('line').classList.contains('soft')", 14000)); await p.sleep(1200); await p.shot('out/p2.jpg');
+for (let i = 0; i < 44 && !(await p.eval("document.getElementById('goalText').textContent.includes('따라가기')")); i++) { await p.tap(' '); await p.sleep(130); } await p.sleep(1500); await p.shot('out/p3.jpg');
+await p.down('w'); await p.sleep(1500); await p.tap(' '); await p.sleep(1600); await p.shot('out/p4.jpg'); await p.up('w'); say('stats', await p.eval('JSON.stringify([__stats.size,__stats.ms])')); await p.tap('Escape'); await p.sleep(500); await p.shot('out/p5.jpg'); say('logs', p.logs.join(' | ').slice(0, 600)); await p.close();

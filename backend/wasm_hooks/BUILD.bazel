@@ -1,0 +1,17 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+# Not proved. Prints each optimized function and each static, for the WebAssembly translator.
+rattle_library(
+    name = "wasm_hooks",
+    const_eval = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/codegen/common/graph:o3_graph",
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/mid",
+        "//compiler/backend/object",
+        "//compiler/backend/x86/machine",
+        "//compiler/base",
+        "//library/std",
+    ],
+)
