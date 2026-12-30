@@ -23,6 +23,7 @@ src/*.rs ─ Rattle 컴파일러 ─ 중간 표현(IR) ─┬─ backend/ir2wasm
 | `src/play4.rs`, `src/draw4.rs`, `src/story4.rs` | 4부의 새 규칙 일곱, 그림(일식 포함), 대본 |
 | `src/play5.rs`, `src/play6.rs` | 1부와 2부의 새 놀이: 까미 추격, 숨바꼭질, 뗏목, 석상의 속삭임, 눈사태, 발자국, 책벌레, 우편 열차, 우산 비행. 뒤따르는 펭귄과 해파리(`crew`)도 여기 있다 |
 | `src/play7.rs`, `src/draw5.rs`, `src/props7.rs` | 3부와 4부의 새 놀이와 그 물건: 별쇠 뽑기(찬물 웅덩이로도), 광장 색칠하기, 편지 방울, 팬케이크 탑, 빵 굽기, 어두운 길 바래다주기. 달 침대와 누리 타기는 `play6.rs`의 우산 비행을 같이 쓴다 |
+| `src/vfx.rs` | 모든 장이 함께 쓰는 효과와 연출: 소리와 켜진 등불을 보고 충격파, 별 문양, 불똥, 빛줄기, 번개, 별똥별, 불꽃놀이를 낸다. 카메라의 흔들림, 기울기, 확대도 여기서 정한다. 대본에서는 `Fx`, `Lens`, `Slow`로 부른다 |
 | `src/heroes.rs`, `src/actors.rs` | 등장인물의 모양과 몸짓, 표정 |
 | `src/folk3.rs`, `src/things3.rs` | 3부의 인물·동물 28종과 물건 57종 |
 | `web/v19/card.js` | 커널을 WebGPU에 연결하는 코드. 계산은 없다 |
@@ -42,6 +43,7 @@ src/*.rs ─ Rattle 컴파일러 ─ 중간 표현(IR) ─┬─ backend/ir2wasm
 | `bash tools/all.sh 0 1 2 ..` | 장마다 자동 플레이 |
 | `bash check.sh` | 원본 컴파일러의 x86-64 결과와 비교 |
 | `node tools/bot.mjs 4 --fast --snaps=20`, `node tools/gallery.mjs out/g 04_` | 장면을 저장하고 광선으로 다시 그리기 |
+| `bash tools/moment.sh 이름 장 소리,장수,간격` | 어떤 순간(소리 번호, `s`놀이, `p`대본 자리, `t`초)부터 연속 사진을 찍어 한 장에 모은다 |
 | `node tools/page.mjs PORT W H 단계..` | 실제 크롬에서 페이지 조작 |
 | `node tools/extra.mjs` | 쓰다듬기, 쉬기, 씨앗 심기, 일지, 저장 값 |
 | `node tools/view.mjs out/v.jpg 장 X,Y,Z,yaw,pitch,분위기 ..` | 세계의 아무 곳이나 광선 추적으로 보기 |

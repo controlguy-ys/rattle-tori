@@ -953,7 +953,7 @@ impl World {
             spr::FIRE => {
                 let fade = min(t * 1.8, 1.0) * if t < 0.35 { 0.5 + 0.5 * sin(time * 47.0 + p.spin * 9.0) } else { 1.0 };
                 f.beam(p.p - p.v * 0.11, p.p, p.size * 0.12, p.size, p.c, 0.8 * fade);
-                if f.mood.stars < 0.4 {
+                if f.mood.stars < 0.4 && f.mood.lamp < 0.6 {
                     // By day light alone would not be seen.
                     f.sprite(spr::DISC, p.p, p.size * 1.15, p.c, fade);
                     return;
@@ -1118,7 +1118,7 @@ impl World {
         if g.sp == sp::FALL {
             // A shooting star with an acorn on its head.
             let p = g.pl.p + UP * 1.5;
-            for (w, long, col, s) in [(0.95, 7.5, 0xffb070, 0.34), (0.5, 9.5, 0xffe0a0, 0.5), (0.2, 5.0, 0xffffff, 0.6)] {
+            for (w, long, col, s) in [(0.72, 6.0, 0xffa060, 0.24), (0.38, 8.0, 0xffd890, 0.34), (0.14, 3.6, 0xffffff, 0.5)] {
                 f.ribbon(p, p + v3(0.5 * sin(time * 3.0), long, 0.5 * cos(time * 2.3)), w, 0.02, col, s);
             }
         }

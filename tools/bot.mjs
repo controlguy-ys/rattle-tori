@@ -8,6 +8,8 @@ const snaps = +(args.find(a => a.startsWith('--snaps='))?.slice(8) ?? 0); if (sn
 // Silent reading: 260 English words a minute (Brysbaert 2019, fiction), 800 Korean characters a minute, which is about 200 words, and 0.9 s to notice and press.
 const EN = args.includes('--en') ? JSON.parse(fs.readFileSync('text/en.json', 'utf8')) : null;
 // The order in which the chapters are told.
+// --crowd : the most sprites at once, and when
+const crowd = args.includes('--crowd') ? { n: 0 } : null; if (crowd) process.on('exit', () => console.log('CROWD', JSON.stringify(crowd)));
 const after = args.find(a => a.startsWith('--after='))?.slice(8).split(',');
 const TOLD = [...Array(20).keys(), 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 43, 37, 38, 39, 44, 40, 41, 42, 20, 21];
 const DT = 1 / 60, SAFE = [1, -1, 0, 1, 0, -1, 1, -1, 0, -1, 1, 0, 1, 0, -1, 0, 1, -1]; let t = 0, stuck = 0, wait = 0, lastPc = -1, pcT = 0, ch = first, chT = 0, side = 1, sideT = 0, jumpHold = 0, px = 0, pz = 0, lastUse = 0, lastPulse = 0, chosen = 0, lines = 0, log = [], line = '', fails = 0, gd = 0;
@@ -19,7 +21,7 @@ const askew = (mx, mz, held, down) => {
   // Lets go of everything, veers off, jumps for no reason, or presses nothing but the stick.
   if (slip > 0 && slipKind === 0) return [0, 0, 0, down & 112]; if (slip > 0 && slipKind === 2) return [mx, mz, held | 1, down | (slip + DT > 0.45 && slip <= 0.45 ? 1 : 0)]; if (slip > 0 && slipKind === 3) return [mx, mz, 0, down & 112];
   return [mx, mz, held, down]; };
-let talkT = 0, talkN = 0, lineSeen = '', lineT = 0; let look = 0; const step = (mx, mz, held, down) => { if (seedOf !== undefined) [mx, mz, held, down] = askew(mx, mz, held, down); h.call('step', 16667, mx * 1000, mz * 1000, held, down, look, 0); look = 0; h.turn(!!shot); };
+let talkT = 0, talkN = 0, lineSeen = '', lineT = 0; let look = 0; const step = (mx, mz, held, down) => { if (seedOf !== undefined) [mx, mz, held, down] = askew(mx, mz, held, down); h.call('step', 16667, mx * 1000, mz * 1000, held, down, look, 0); look = 0; h.turn(!!shot); if (crowd) { const n = h.call('stats', 99); if (n > crowd.n) { crowd.n = n; crowd.t = +t.toFixed(1); crowd.sp = h.hud()[28]; } } };
 const sight = args.includes('--sight') ? { n: 0, near: 0, hid: 0, run: 0, long: [] } : null; let still = { t: 0 }; const rests = []; let toast = '', lastSp = 0; const leap = args.find(a => a.startsWith('--leap='))?.slice(7); let backT = 0, leapGoal = '', leapT = 0, low = 1e9, told = false; let pulses = 0, wrong = args.includes('--wrong') ? 1 : 0;
 step(0, 0, 0, 0);
 for (; t < 3600; t += DT) {
