@@ -248,6 +248,8 @@ impl World {
             }
             C::Flash => {
                 self.game.flash = 1.0;
+                self.game.fx.flare = 1.0;
+                self.shock(self.game.cam_at, 16.0, 0.9, 0.9);
                 self.sound(snd::RUMBLE);
                 true
             }
@@ -1137,6 +1139,7 @@ impl World {
                 self.game.shake = 0.7;
                 self.sound(snd::RUMBLE);
                 self.burst(q, 26, 5.0, 0xd8f0ff, 0.26);
+                self.script_fx(crate::vfx::fx::BOLT, q, 1.0);
                 if (q - p).flat() < 1.0 {
                     self.game.pl.light -= 22.0;
                     self.game.pl.hurt = 1.2;

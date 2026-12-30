@@ -1671,7 +1671,30 @@ fn lens(w: &World, p: &Pix, x: i32, y: i32) -> V3 {
         x = (x + (a * k + 100.5) as i32 - 100).clamp(0, wide - 1);
         y = (y + (a * k * 0.5 + 100.5) as i32 - 100).clamp(0, tall - 1);
     }
+    // Waves of force bend what is seen through them.
+    if f.nshocks > 0 {
+        let (u, v) = ((x as f32 + 0.5 - wide as f32 * 0.5) / tall as f32, (tall as f32 * 0.5 - y as f32 - 0.5) / tall as f32);
+        let (mut ox, mut oy) = (0.0, 0.0);
+        let mut k = 0;
+        while k < f.nshocks && k < 4 {
+            let s = f.shocks[k as usize];
+            let (dx, dy) = (u - s[0], v - s[1]);
+            let d = (dx * dx + dy * dy).sqrt();
+            let e = (d - s[2]) / (0.035 + 0.30 * s[2]);
+            if abs(e) < 1.0 {
+                let b = (1.0 - e * e) * (1.0 - e * e) * s[3] / (d + 0.01);
+                ox -= dx * b;
+                oy += dy * b;
+            }
+            k += 1;
+        }
+        x = (x + (ox * tall as f32 + 1000.5) as i32 - 1000).clamp(0, wide - 1);
+        y = (y + (oy * tall as f32 + 1000.5) as i32 - 1000).clamp(0, tall - 1);
+    }
     let most = f.blur * tall as f32 * 0.0105;
+    if (f.rush > 0.0 || f.split > 0.0) && most <= 0.5 {
+        return rushed(w, p, x, y);
+    }
     let soft = |z: f32| most * sat((abs(1.0 - f.blur_at / z) - 0.16) * 1.35);
     let mut n = 1;
     let mut mine = 0.0;
@@ -1704,6 +1727,41 @@ fn lens(w: &World, p: &Pix, x: i32, y: i32) -> V3 {
     c * (1.0 / sum)
 }
 
+/// What is seen a share of the way from a point to the middle.
+#[inline(always)]
+fn toward(w: &World, p: &Pix, x: i32, y: i32, dx: f32, dy: f32, k: f32) -> V3 {
+    finished(w, p, (x + (1000.5 - dx * k) as i32 - 1000).clamp(0, w.live.ow as i32 - 1), (y + (1000.5 - dy * k) as i32 - 1000).clamp(0, w.live.oh as i32 - 1))
+}
+/// The edges of the picture rush by, or its colors come apart.
+fn rushed(w: &World, p: &Pix, x: i32, y: i32) -> V3 {
+    let f = &w.frame;
+    let (wide, tall) = (w.live.ow as i32, w.live.oh as i32);
+    let high = tall as f32;
+    let (dx, dy) = (x as f32 + 0.5 - wide as f32 * 0.5 - f.rush_x * high, y as f32 + 0.5 - high * 0.5 + f.rush_y * high);
+    let out = (dx * dx + dy * dy).sqrt() / high;
+    // Nothing moves in the middle, where one looks.
+    let far = smooth(0.20, 0.85, out);
+    let (n, reach) = (if w.live.thrift != 0 { 5 } else { 9 }, f.rush * 0.16 * far);
+    let part = f.split * 0.016 * (0.25 + far);
+    if reach * high * out < 0.7 && part * high * out < 0.5 {
+        return finished(w, p, x, y);
+    }
+    let (jitter, _) = dice(x as u32, y as u32, w.live.count, 23);
+    let (mut c, mut sum) = (ZERO, 0.0);
+    let mut i = 0;
+    while i < n {
+        let t = (i as f32 + jitter) / n as f32;
+        let k = 1.0 - 0.5 * t;
+        // Red comes from farther out than blue.
+        let q = toward(w, p, x, y, dx, dy, reach * t);
+        let q = if part > 0.0 { v3(toward(w, p, x, y, dx, dy, reach * t - part).x, q.y, toward(w, p, x, y, dx, dy, reach * t + part).z) } else { q };
+        c = c + q * k;
+        sum += k;
+        i += 1;
+    }
+    c * (1.0 / sum)
+}
+
 /// Last: from light to the colors of a screen.
 pub fn develop(w: &World, p: &mut Pix, x: u32, y: u32) {
     let f = &w.frame;
@@ -1712,7 +1770,28 @@ pub fn develop(w: &World, p: &mut Pix, x: u32, y: u32) {
     let mut c = lens(w, p, x as i32, y as i32);
     if w.live.mode < 2 {
         c = c + halo(w, p, (x as i32 as f32 + 0.5) * 0.5, (y as i32 as f32 + 0.5) * 0.5, 0) * 0.15;
+        if f.flare > 0.01 {
+            // Lights draw streaks across the glass.
+            let (a, b, at) = level(w, 2);
+            let (px, py) = (x as i32 as f32 * 0.125, y as i32 as f32 * 0.125 - 0.5);
+            let iy = ifloor(py);
+            let ty = py - iy as f32;
+            let mut s = ZERO;
+            let mut n = -8;
+            while n <= 8 {
+                let far = n as f32 * a as f32 * 0.046;
+                let k = 1.0 - abs(n as f32) / 9.0;
+                let ix = (px + far) as i32;
+                if ix >= 0 && ix < a {
+                    let q = mix3(get(p.halo[(at as i32 + iy.clamp(0, b - 1) * a + ix) as usize]).0, get(p.halo[(at as i32 + (iy + 1).clamp(0, b - 1) * a + ix) as usize]).0, ty);
+                    s = s + q * (k * k);
+                }
+                n += 1;
+            }
+            c = c + v3(s.x * 0.55, s.y * 0.80, s.z * 1.15) * (f.flare * 0.030);
+        }
     }
+    c = c * f.expose;
     let (vx, vy) = ((x as i32 as f32 + 0.5) / wide * 2.0 - 1.0, (y as i32 as f32 + 0.5) / tall * 2.0 - 1.0);
     let dim = 1.0 - f.vignette * 0.62 * smooth(0.7, 2.0, vx * vx + vy * vy);
     // What is too bright for a screen turns pale instead of being cut off.

@@ -46,6 +46,7 @@ mod story4;
 mod terrain;
 mod things3;
 mod things;
+mod vfx;
 
 use frame::*;
 use game::*;
@@ -249,6 +250,7 @@ pub fn api_step(w: &mut World, dt: u32, mx: i32, mz: i32, held: u32, down: u32, 
     if !matches!(w.game.sp, story::sp::WHALE | story::sp::DASH) {
         w.follow(look_x as f32 * k, look_y as f32 * k);
     }
+    w.effects();
     w.emit();
     w.report();
 }

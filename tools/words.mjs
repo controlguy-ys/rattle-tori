@@ -7,4 +7,4 @@ for (const f of fs.readdirSync('src').filter(f => f.endsWith('.rs'))) for (const
   if (m[2]) { if (!(ko in en)) added++; else if (en[ko] !== m[2]) changed++; en[ko] = m[2]; } else if (!(ko in en)) missing.set(ko, f);
 }
 console.log(`${added} new, ${changed} changed, ${Object.keys(en).length} in all, ${missing.size} without English, ${Object.keys(en).filter(k => !used.has(k)).length} no longer used`); for (const [k, f] of missing) console.log(f, JSON.stringify(k));
-if (process.argv.includes('--write')) { const s = JSON.stringify(en, null, 1); fs.writeFileSync('text/en.json', s); fs.writeFileSync('web/v18/en.json', JSON.stringify(en)); }
+if (process.argv.includes('--write')) { const s = JSON.stringify(en, null, 1); fs.writeFileSync('text/en.json', s); fs.writeFileSync('web/v19/en.json', JSON.stringify(en)); }

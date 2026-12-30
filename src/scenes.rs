@@ -110,6 +110,14 @@ impl World {
             g.waves[i] = Ball { p: v3(x, r, z), r: if g.fade > 0.9 { r } else { 1.0 } };
             g.nwaves = g.nwaves.max(i + 1);
         }
+        if self.game.fade < 0.6 && self.game.fx.settled > 1.0 {
+            // Life comes back, and small lights rise with it.
+            let p = self.on_ground(x, z);
+            self.script_fx(crate::vfx::fx::RISE, p, 7.0);
+            for k in 0..3 {
+                self.decal(spr::SHOCK, p, 2.0, 24.0 + 10.0 * k as f32, 1.9, 0.25 * k as f32, 0xfff0c8, 0.7);
+            }
+        }
     }
     pub fn say(&mut self, who: Who, look: u32, s: &'static str) {
         self.text(ui::NAME, if who == Who::Tori && self.game.nameless != 0 { "이름 없는 로봇" } else if who == Who::Kkami && self.game.chapter == 4 && self.game.pal < 2 { "꼬마 그늘" /*= Little Shade */ } else { name_of(who) });
@@ -192,7 +200,11 @@ impl World {
     }
     pub fn view(&mut self, p: V3, at: V3, secs: f32) {
         let g = &mut self.game;
-        g.cine_from = if secs <= 0.0 { [p, at] } else { [g.cam_p, g.cam_at] };
+        if secs <= 0.0 {
+            // At once: whatever the same step of the story asks for next begins here.
+            (g.cam_p, g.cam_at) = (p, at);
+        }
+        g.cine_from = [g.cam_p, g.cam_at];
         g.cine_to = [p, at];
         (g.cine, g.cine_t, g.cine_len) = (1, 0.0, secs);
         (g.wide, g.close) = ([p, at], 0);
@@ -457,6 +469,7 @@ impl World {
                 }
                 g.locked = 0;
                 g.cine = 0;
+                (g.fx.roll_to, g.fx.zoom_to, g.fx.zoom_rate, g.fx.hold) = (0.0, 0.0, 2.2, 0.0);
                 true
             }
             C::Cam(p, at, secs) => {
@@ -500,6 +513,22 @@ impl World {
             }
             C::Bright(s) => {
                 (self.game.fade_to, self.game.fade_speed) = (0.0, 1.0 / s);
+                let g = &self.game;
+                if g.cine != 0 && g.cine_len <= 0.0 && g.fade > 0.5 && g.assist & 2 == 0 {
+                    // A scene opens from farther away and higher, and the camera sinks into its place.
+                    let [p, at] = g.cine_to;
+                    let over = |w: &World, q: V3| w.land.ground(q.x, q.z, q.y + 0.5).map_or(false, |y| y.1 < q.y - 0.3);
+                    for k in [0.42f32, 0.24, 0.12] {
+                        let far = p + (p - at) * k + UP * (0.25 * k * (p - at).len());
+                        // Not from beyond the edge of the land, and not through a tree.
+                        let free = self.unhidden(far, at, false);
+                        if free.0 == 0 && (free.1 - far).len() < 0.01 && (over(self, far) || !over(self, p)) {
+                            let g = &mut self.game;
+                            (g.cine_from, g.cine_t, g.cine_len) = ([far, at], 0.0, 1.6 + 4.2 * k);
+                            break;
+                        }
+                    }
+                }
                 true
             }
             C::Show(group) => {
@@ -567,6 +596,7 @@ impl World {
             C::Title(a, b) => {
                 self.text(ui::TITLE, a);
                 self.text(ui::SUB, b);
+                self.game.fx.flare = 1.0;
                 true
             }
             C::Play(id) => {
@@ -594,6 +624,12 @@ impl World {
             }
             C::Shake(s) => {
                 self.game.shake = s;
+                if self.game.locked != 0 {
+                    // The ground is not to be trusted: the picture leans and draws nearer for a while.
+                    let c = &mut self.game.fx;
+                    let side = if self.game.pc % 2 == 0 { 1.0 } else { -1.0 };
+                    (c.roll_to, c.zoom_to, c.zoom_rate, c.hold) = (0.075 * side * min(s, 1.0), 0.09 * min(s, 1.0), 1.5, 3.6);
+                }
                 true
             }
             C::Toast(s) => {
@@ -625,14 +661,20 @@ impl World {
                     p.y = TOWER_TOP;
                 }
                 let g = &mut self.game;
+                let new = g.girl == 0;
                 (g.girl, g.girl_mask, g.girl_p, g.girl_yaw) = (1, mask, p, yaw);
                 self.burst(p + UP, 16, 1.8, 0xbfd8ff, 0.2);
+                if new && self.game.fade < 0.6 {
+                    self.decal(spr::RUNE, p, 0.4, 2.0, 2.4, 0.0, 0xa8c0ff, 0.8);
+                    self.embers(p + UP * 0.3, 14, 0.9, 0xbfd8ff);
+                }
                 true
             }
             C::GirlGone => {
                 self.game.girl = 0;
                 let p = self.game.girl_p;
                 self.burst(p + UP, 34, 3.0, 0x9fb8ff, 0.24);
+                self.stream(p + UP, p + UP * 9.0, 14, false, 0xbfd0ff, 1.8);
                 self.sound(snd::VANISH);
                 true
             }

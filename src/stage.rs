@@ -654,24 +654,45 @@ pub fn sprite_corner(w: &World, at: u32, nth: u32) {
     let e = &w.live.eye;
     let k = [0, 1, 2, 2, 1, 3][at as usize];
     let (u, v) = (if k & 1 == 0 { -1.0 } else { 1.0 }, if k >= 2 { 1.0 } else { -1.0 });
-    let p = if s.kind == spr::BEAM {
+    let long = s.kind == spr::BEAM || s.kind == spr::RIBBON;
+    let p = if long {
         let (at, size) = if v < 0.0 { (s.p, s.size) } else { (s.q, s.size2) };
         let along = s.q - s.p;
         at + along.cross(s.p - e.cam).norm() * (u * size)
+    } else if s.kind >= spr::SHOCK {
+        s.p + v3(u * s.size, 0.0, v * s.size)
     } else {
         s.p + e.r * (u * s.size) + e.u * (v * s.size)
     };
     let c = unpack(s.c);
-    send(w, p, v3(s.spin, s.size, (s.p - e.cam).dot(e.f)), u, v, c, s.kind, s.c >> 24);
+    // What is long or lies flat is not everywhere as far as its middle.
+    let z = if long || s.kind >= spr::SHOCK { (p - e.cam).dot(e.f) } else { (s.p - e.cam).dot(e.f) };
+    send(w, p, v3(s.spin, s.size, z), u, v, c, s.kind, s.c >> 24);
 }
 /// How strong a sprite is at a point of it.
 pub fn sprite_shape(w: &World, kind: u32, u: f32, v: f32, spin: f32) -> f32 {
+    shape_at(w.frame.time, kind, u, v, spin)
+}
+#[inline(always)]
+pub fn shape_at(time: f32, kind: u32, u: f32, v: f32, spin: f32) -> f32 {
     let (sn, cs) = (gpu_sin(spin), gpu_cos(spin));
     let (a, e) = (u * cs + v * sn, v * cs - u * sn);
     let q = (u * u + v * v).sqrt();
     if kind == spr::BEAM {
         let d = abs(u);
         return (1.0 - d) * (1.0 - d * 0.4) * smooth(1.0, 0.7, abs(v));
+    }
+    if kind == spr::RIBBON {
+        let d = abs(u);
+        return (1.0 - d) * (1.0 - d * 0.4);
+    }
+    if kind == spr::FLAME {
+        // A tongue of fire that licks upward.
+        let y = v * 0.5 + 0.5;
+        let x = u + y * (0.24 * gpu_sin(y * 6.0 - time * 8.0 + spin) + 0.11 * gpu_sin(y * 14.0 - time * 15.0 + spin * 2.3));
+        let wide = 0.70 * gpu_sin(gpu_pow(y, 0.62) * PI) * (1.0 - 0.42 * y) + 0.02;
+        let d = abs(x) / wide;
+        return (1.0 - smooth(0.25, 1.0, d)) * smooth(0.0, 0.12, y) * (1.0 - smooth(0.70, 1.0, y));
     }
     if q >= 1.0 && kind != spr::PETAL {
         return 0.0;
@@ -692,7 +713,7 @@ pub fn sprite_shape(w: &World, kind: u32, u: f32, v: f32, spin: f32) -> f32 {
         }
         spr::PUFF => (1.0 - smooth(0.55, 0.98, q + 0.10 * gpu_sin(a * 7.0 + spin) * gpu_sin(e * 6.0))) * 0.9,
         spr::RING => smooth(0.80, 0.88, q) * (1.0 - smooth(0.92, 1.0, q)) + 0.10 * (1.0 - q),
-        spr::WISP => (1.0 - q) * (1.0 - q * 0.4) * (0.8 + 0.2 * gpu_sin(a * 3.0 + w.frame.time * 2.0 + spin)),
+        spr::WISP => (1.0 - q) * (1.0 - q * 0.4) * (0.8 + 0.2 * gpu_sin(a * 3.0 + time * 2.0 + spin)),
         spr::EYES => {
             let (ex, ey) = ((abs(u) - 0.42) * 3.4, (v - 0.08 * (1.0 - abs(u))) * 5.4);
             1.0 - smooth(0.7, 1.0, (ex * ex + ey * ey).sqrt())
@@ -708,6 +729,35 @@ pub fn sprite_shape(w: &World, kind: u32, u: f32, v: f32, spin: f32) -> f32 {
             let (hx, hy) = (abs(u) * 1.15, v * 1.15 + 0.15 - abs(u) * 0.75);
             1.0 - smooth(0.68, 0.76, (hx * hx + hy * hy).sqrt())
         }
+        spr::STAR => {
+            // Five round tips.
+            let t = abs(fract(gpu_atan2(a, e) * (5.0 / TAU) + 0.5) - 0.5) * 2.0;
+            let rim = mix(0.88, 0.42, t * (1.5 - 0.5 * t));
+            (1.0 - smooth(rim - 0.10, rim, q)) * 0.9 + (1.0 - q) * (1.0 - q) * 0.35
+        }
+        spr::HOOP => smooth(0.90, 0.965, q) * (1.0 - smooth(0.97, 1.0, q)) + 0.10 * smooth(0.45, 0.95, q),
+        spr::SMOKE => {
+            let n = gpu_sin(a * 4.2 + time * 0.7 + spin) * gpu_sin(e * 3.6 - time * 0.5) + 0.5 * gpu_sin(a * 9.0 - e * 7.0 + spin * 3.0);
+            (1.0 - smooth(0.15, 1.0, q + 0.16 * n)) * 0.8
+        }
+        spr::SHOCK => {
+            let ring = smooth(0.62, 0.93, q) * (1.0 - smooth(0.94, 1.0, q));
+            let rays = 0.72 + 0.28 * gpu_sin(gpu_atan2(a, e) * 23.0 + spin * 5.0) * gpu_sin(gpu_atan2(a, e) * 9.0);
+            ring * rays
+        }
+        spr::RUNE => {
+            // A star in a circle: how the lights of this world greet each other.
+            let line = |d: f32, w: f32| 1.0 - smooth(w * 0.4, w, abs(d));
+            let turn = gpu_atan2(a, e);
+            let mut k = max(line(q - 0.94, 0.035), max(line(q - 0.80, 0.022) * 0.8, line(q - 0.30, 0.022) * 0.7));
+            if q > 0.83 && q < 0.91 {
+                k = max(k, smooth(0.72, 0.9, gpu_cos(turn * 30.0)) * 0.7);
+            }
+            let t = abs(fract(turn * (5.0 / TAU) + 0.5) - 0.5) * 2.0;
+            k = max(k, line(q - mix(0.74, 0.40, t * (1.4 - 0.4 * t)), 0.040) * 0.9);
+            k + 0.10 * (1.0 - q)
+        }
+        spr::DUST => smooth(0.30, 0.82, q) * (1.0 - smooth(0.82, 1.0, q)) * (0.7 + 0.3 * gpu_sin(a * 7.0 + spin) * gpu_sin(e * 6.0 - spin)),
         _ => 1.0 - smooth(0.90, 1.0, q),
     }
 }
@@ -719,10 +769,14 @@ pub fn sprite_front(w: &World, x: u32, y: u32, kind: u32, size: f32, z: f32) -> 
         return 1.0;
     }
     let gap = NEAR / far - z;
-    if kind == spr::BEAM {
+    if kind == spr::BEAM || kind == spr::RIBBON {
         return smooth(-0.02, 0.6, gap);
     }
+    if kind >= spr::SHOCK {
+        // The ground is not as flat as they are.
+        return smooth(-1.5, -0.3, gap);
+    }
     let front = sat(gap / (size * 0.7 + 0.05) + 0.35);
-    if matches!(kind, spr::GLOW | spr::PUFF | spr::WISP) { front } else if front > 0.3 { 1.0 } else { 0.0 }
+    if matches!(kind, spr::GLOW | spr::PUFF | spr::WISP | spr::FLAME | spr::SMOKE | spr::HOOP) { front } else if front > 0.3 { 1.0 } else { 0.0 }
 }
 const _: usize = MAX_ISLES;

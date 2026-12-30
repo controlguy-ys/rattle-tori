@@ -436,6 +436,7 @@ impl World {
                 self.game.ents[i].on = 1;
                 self.sound(snd::ITEM);
                 self.burst(e.p, 30, 3.4, [0, 0xb8ff9a, 0xffd880, 0x9af0ff][(e.id as usize).min(3)], 0.24);
+                self.stream(e.p, e.p, 12, true, [0, 0xb8ff9a, 0xffd880, 0x9af0ff][(e.id as usize).min(3)], 0.8);
                 if (4..=6).contains(&e.id) {
                     self.game.talk = 5;
                     (self.game.talk_a, self.game.talk_i) = (e.id - 4, 0);
@@ -507,6 +508,7 @@ impl World {
                             self.game.pl.light = min(self.game.pl.light + 12.0, 100.0);
                             self.sound(snd::SEED);
                             self.burst(e.p, 7, 2.2, 0xffe08a, 0.16);
+                            self.stream(e.p, me, 5, true, 0xffe08a, 0.5);
                             // They grow back, since they are the way to heal.
                             self.game.ents[i].on = 1;
                             self.game.ents[i].t = 40.0;
@@ -514,6 +516,7 @@ impl World {
                             self.game.shards |= 1 << e.id;
                             self.sound(snd::SHARD);
                             self.burst(e.p, 26, 3.0, 0xffb0e8, 0.22);
+                            self.stream(e.p, me, 14, true, 0xffb0e8, 0.8);
                             self.text(ui::TOAST, shard_text(e.id));
                             self.game.save_rev += 1;
                             self.game.ents[i] = blank();

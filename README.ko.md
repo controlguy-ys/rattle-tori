@@ -25,7 +25,7 @@ src/*.rs ─ Rattle 컴파일러 ─ 중간 표현(IR) ─┬─ backend/ir2wasm
 | `src/play7.rs`, `src/draw5.rs`, `src/props7.rs` | 3부와 4부의 새 놀이와 그 물건: 별쇠 뽑기(찬물 웅덩이로도), 광장 색칠하기, 편지 방울, 팬케이크 탑, 빵 굽기, 어두운 길 바래다주기. 달 침대와 누리 타기는 `play6.rs`의 우산 비행을 같이 쓴다 |
 | `src/heroes.rs`, `src/actors.rs` | 등장인물의 모양과 몸짓, 표정 |
 | `src/folk3.rs`, `src/things3.rs` | 3부의 인물·동물 28종과 물건 57종 |
-| `web/v18/card.js` | 커널을 WebGPU에 연결하는 코드. 계산은 없다 |
+| `web/v19/card.js` | 커널을 WebGPU에 연결하는 코드. 계산은 없다 |
 
 **한 장면의 순서**: 보이는 표면 그리기 → `skin` 재질 → `light` 해·등불·간접광 광선 → `shine` 거울·굴절 광선 → `blend` 지난 장면과 합치기 → `calm` 이웃끼리 나누기 → `air` 빛줄기 → `compose` → `steady` 가장자리 다듬기 → `shrink`·`spread` 빛 번짐 → `develop`.
 
@@ -33,7 +33,7 @@ src/*.rs ─ Rattle 컴파일러 ─ 중간 표현(IR) ─┬─ backend/ir2wasm
 
 휴대폰과 버퍼 한도가 작은 그래픽 카드는 `pocket.wasm`과 `pocket.json`을 쓴다. 같은 소스를 표만 작게 하여 `tools/pocket.sh`가 빌드한다. 멈춘 것의 그림자는 미리 구운 지도에서 읽고, 광선은 간접광 1/8, 반사 1/2 점에서만 쏜다(`plainly`, `few`, `half`). `?pocket`으로 컴퓨터에서도 볼 수 있다. 설정의 초당 화면 수 표시에 방식과 해상도가 함께 나온다.
 
-빌드: `bash build.sh web` (Rattle 컴파일러 준비는 [README.md](README.md#build)). 로컬 실행: `node tools/serve.mjs`, http://localhost:8791 (`?classic`은 기존 렌더러). 올린 뒤 내용을 바꿀 때는 폴더 번호(`v18/`)를 올려 이전 파일과 섞이지 않게 한다.
+빌드: `bash build.sh web` (Rattle 컴파일러 준비는 [README.md](README.md#build)). 로컬 실행: `node tools/serve.mjs`, http://localhost:8791 (`?classic`은 기존 렌더러). 올린 뒤 내용을 바꿀 때는 폴더 번호(`v19/`)를 올려 이전 파일과 섞이지 않게 한다.
 
 | 시험 | 하는 일 |
 |---|---|

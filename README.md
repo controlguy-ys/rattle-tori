@@ -39,7 +39,7 @@ src/*.rs ── Rattle compiler ── its IR ─┬─ backend/ir2wasm.mjs ─�
                                        └─ backend/ir2wgsl.mjs ── WGSL (ray tracing on the graphics card)
 ```
 
-Rattle itself compiles to x86-64 Linux. `backend/` holds a small patch that makes its optimizer print the intermediate code, and two translators that turn this into WebAssembly and WGSL. The game, the ray tracing, the noise removal and the clouds are all written in Rattle; `web/v18/card.js` only connects the kernels to WebGPU.
+Rattle itself compiles to x86-64 Linux. `backend/` holds a small patch that makes its optimizer print the intermediate code, and two translators that turn this into WebAssembly and WGSL. The game, the ray tracing, the noise removal and the clouds are all written in Rattle; `web/v19/card.js` only connects the kernels to WebGPU.
 
 One frame: draw visible surfaces → `skin` materials → `light` rays for sun, lamps and bounced light → `shine` rays for mirrors and glass → `blend` with earlier frames → `calm` noise → `air` light shafts → `compose` → `steady` edges → bloom → `develop`.
 
@@ -51,13 +51,13 @@ On Linux, or on Windows with Git Bash and WSL:
 
 1. Build the Rattle compiler in `~/rattle` by its [own instructions](https://github.com/anthropics/rattle/blob/main/rattle/README.md#building-from-source) (several hours). The patch was written against commit `3237c1496`.
 2. Copy it to `~/rattle-wasm` and run `bash tools/b.sh` in Linux. This patches the copy and builds `rattle-wasm`.
-3. `bash build.sh web` compiles the game into `web/v18`.
+3. `bash build.sh web` compiles the game into `web/v19`.
 
 The folders are set in `tools/env.sh`. The tests are listed in [README.ko.md](README.ko.md), and the story design is in `docs/` (Korean, with spoilers).
 
 ## Sounds
 
-The orchestra is made of real recordings from VSCO 2 Community Edition and VCSL by Versilian Studios, both CC0. `tools/fetch-samples.mjs` and `tools/samples.py` turn them into `web/v18/band.mp3`.
+The orchestra is made of real recordings from VSCO 2 Community Edition and VCSL by Versilian Studios, both CC0. `tools/fetch-samples.mjs` and `tools/samples.py` turn them into `web/v19/band.mp3`.
 
 ## License
 

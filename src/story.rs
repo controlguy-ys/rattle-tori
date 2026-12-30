@@ -367,6 +367,14 @@ pub enum C {
     Snap,
     /// How much of the sun the Night covers.
     Moon(f32),
+
+    // ---- How it is filmed.
+    /// An effect of `vfx::fx`: which, x, height above the ground (or above 1000 the height itself), z, size.
+    Fx(u32, f32, f32, f32, f32),
+    /// How much closer the picture is, how far it leans, and how fast it gets there. Until the player moves again.
+    Lens(f32, f32, f32),
+    /// Time goes slower: how much, and for how long.
+    Slow(f32, f32),
 }
 use C::*;
 
@@ -568,7 +576,7 @@ pub static SCRIPT: &[C] = &[
     Cam([19.0, 13.0, 121.0], [0.0, 6.0, 142.0], 1.2),
     Color(0.0, 140.0, 88.0),
     Mood(3, 5.0),
-    Fest(1),
+    Fest(3),
     Wait(4.5),
     Say(Songi, 0, "색이다! 색이 돌아왔어!"),
     Say(Pyogo, 0, "토리 최고! 도토리 만세!"),
@@ -944,11 +952,13 @@ pub static SCRIPT: &[C] = &[
     Say(Songi, 0, "그늘이 물러간다! 우리가 이겼어!"),
     Wait(0.6),
     Shake(1.6),
+    Fx(crate::vfx::fx::QUAKE, 0.0, 0.0, 0.0, 1.2),
     Sound(10),
     Rise(12.0, 9.0, 0.10),
     Say(Hush, 0, "토리…… 거기…… 있었구나……"),
     Say(Tori, GASP, "너무 커… 막을 수가 없어요!"),
     Say(Mongi, 0, "토리! 비켜!!"),
+    Slow(0.35, 0.6),
     White(0.25),
     Friend(2),
     Sound(14),

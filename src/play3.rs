@@ -117,6 +117,15 @@ impl World {
             C::Lights(k) => self.game.lights = k,
             C::Fest(k) => self.game.fest = k,
             C::Moon(k) => self.game.moon_to = k,
+            C::Fx(kind, x, up, z, size) => {
+                let p = if up >= 1000.0 { v3(x, up - 1000.0, z) } else { self.on_ground(x, z) + UP * up };
+                self.script_fx(kind, p, size);
+            }
+            C::Lens(zoom, roll, secs) => {
+                let c = &mut self.game.fx;
+                (c.zoom_to, c.roll_to, c.zoom_rate, c.hold) = (zoom, roll, 1.6 / max(secs, 0.1), 1e9);
+            }
+            C::Slow(k, secs) => (self.game.slow, self.game.slow_t) = (k, secs),
             C::Snap => {
                 self.game.snap = 1.0;
                 self.game.flash = 1.0;
@@ -419,17 +428,11 @@ impl World {
                 _ => {}
             }
         }
-        if self.game.fest == 1 && self.game.rng.f() < dt * 26.0 {
+        if self.game.fest & 1 != 0 && self.game.rng.f() < dt * 26.0 {
             let (a, b) = { let r = &mut self.game.rng; (r.range(-9.0, 9.0), r.range(-9.0, 9.0)) };
             let c = [0xff8ab0, 0xffd45a, 0x7ad0ff, 0x8ff0a0, 0xc69aff, 0xffffff][(self.game.rng.next() >> 7) as usize % 6];
             let at = self.game.cam_at;
             self.part(spr::PETAL, v3(at.x + a, at.y + 6.0, at.z + b), v3(sin(time + a) * 0.8, -1.7, cos(time + b) * 0.8), 5.5, 0.12, c);
-        }
-        if self.game.fest == 2 && self.game.rng.f() < dt * 1.5 {
-            let (a, b, h) = { let r = &mut self.game.rng; (r.range(-60.0, 60.0), r.range(150.0, 260.0), r.range(46.0, 80.0)) };
-            let c = [0xff8ab0, 0xffd45a, 0x7ad0ff, 0x8ff0a0, 0xc69aff][(self.game.rng.next() >> 7) as usize % 5];
-            self.burst(v3(a, h, b), 70, 17.0, c, 1.3);
-            self.sound(snd::POP);
         }
     }
     fn splash(&mut self, p: V3, n: u32, speed: f32) {

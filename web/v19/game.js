@@ -19,7 +19,7 @@ const call = (name, ...a) => Number(x[name](big(base), ...a.map(big)) ?? 0n);
 
 // ---------------------------------------------------------------- language
 // All files of one version lie in one folder, so that a browser never mixes them with older ones it kept.
-const DIR = 'v18/', EN = await (await fetch(DIR + 'en.json')).json(), says = k => UI[set.lang][k];
+const DIR = 'v19/', EN = await (await fetch(DIR + 'en.json')).json(), says = k => UI[set.lang][k];
 const tell = s => !s || set.lang === 'ko' ? s : EN[s] ?? plainMarks(s);
 // What the parts of the page know of each other.
 const g = window.__ui = { says, tell, call, english: s => EN[s], get scene() { return scene; }, get playing() { return playing; }, get paused() { return paused; } };

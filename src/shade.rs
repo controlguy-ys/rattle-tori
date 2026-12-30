@@ -1042,7 +1042,7 @@ pub fn finish(b: &mut Buffers, f: &Frame, wide: f32) {
 /// Light, dust and petals, drawn over the shaded picture before it is softened.
 pub fn sprites(b: &mut Buffers, f: &Frame, lens: &Lens) {
     for s in &f.sprites[..f.nsprites as usize] {
-        if s.kind == spr::BEAM {
+        if s.kind == spr::BEAM || s.kind == spr::RIBBON {
             beam(b, lens, s);
         } else {
             dot(b, f, lens, s);
@@ -1070,10 +1070,12 @@ fn dot(b: &mut Buffers, f: &Frame, lens: &Lens, s: &Sprite) {
     }
     let c = unpack(s.c);
     let strength = (s.c >> 24) as i32 as f32 / 255.0 * sat(z * 0.8);
-    let add = matches!(s.kind, spr::GLOW | spr::SPARK | spr::RING | spr::NOTE | spr::EYES | spr::HEART);
+    let add = matches!(s.kind, spr::GLOW | spr::SPARK | spr::RING | spr::NOTE | spr::EYES | spr::HEART | spr::FLAME | spr::STAR | spr::HOOP | spr::SHOCK | spr::RUNE);
+    // What lies on the ground is seen at a slant.
+    let flat = if s.kind >= spr::SHOCK { clamp(abs(d.y) / max(d.len(), 0.01), 0.08, 1.0) } else { 1.0 };
     let (sn, cs) = (sin(s.spin), cos(s.spin));
     let inv = 1.0 / r;
-    let (y0, y1) = (ifloor(max(cy - r, 0.0)), ifloor(min(cy + r + 1.0, lens.h)));
+    let (y0, y1) = (ifloor(max(cy - r * flat, 0.0)), ifloor(min(cy + r * flat + 1.0, lens.h)));
     let (x0, x1) = (ifloor(max(cx - r, 0.0)) as usize, ifloor(min(cx + r + 1.0, lens.w)) as usize);
     // Round things fade where they meet a surface.
     let soft = 1.0 / (s.size * 0.7 + 0.05);
@@ -1081,7 +1083,7 @@ fn dot(b: &mut Buffers, f: &Frame, lens: &Lens, s: &Sprite) {
         if b.rows[y as usize] == 0 {
             continue;
         }
-        let v = (cy - y as f32 - 0.5) * inv;
+        let v = (cy - y as f32 - 0.5) * inv / flat;
         for x in x0..x1 {
             let i = y as usize * b.w + x;
             let front = if b.depth[i] == 0.0 { 1.0 } else { sat((1.0 / b.depth[i] - z) * soft + 0.35) };
@@ -1095,6 +1097,7 @@ fn dot(b: &mut Buffers, f: &Frame, lens: &Lens, s: &Sprite) {
                 continue;
             }
             let k = match s.kind {
+                spr::FLAME..=spr::DUST => crate::stage::shape_at(f.time, s.kind, u, v, s.spin),
                 spr::GLOW => {
                     let t = 1.0 - q;
                     t * t * (0.55 + 0.45 * t)
@@ -1127,7 +1130,7 @@ fn dot(b: &mut Buffers, f: &Frame, lens: &Lens, s: &Sprite) {
                 }
                 _ => 1.0 - smooth(0.90, 1.0, q),
             };
-            let k = k * strength * if matches!(s.kind, spr::GLOW | spr::PUFF | spr::WISP) { front } else if front > 0.3 { 1.0 } else { 0.0 };
+            let k = k * strength * if matches!(s.kind, spr::GLOW | spr::PUFF | spr::WISP | spr::FLAME | spr::SMOKE | spr::SHOCK | spr::RUNE | spr::DUST) { front } else if front > 0.3 { 1.0 } else { 0.0 };
             if k > 0.003 {
                 blend(b, i, c, min(k, 1.0), add);
             }

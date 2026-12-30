@@ -12,6 +12,7 @@ export async function load(name = process.env.WASM ?? "isekai") {
   h.start = (chapter, shards = 0, grass = 0, seed = 7, paint = true) => { const r = call('realm', chapter); if (h.realm !== r) h.build(paint, r); call('start', chapter, shards, grass, seed, 0, 0); };
   h.turn = (paint = true) => { const want = h.hud()[48]; if (want && want - 1 !== h.realm) h.build(paint, want - 1); };
   h.hud = () => new Float32Array(buf(), call('game', 1), 64);
+  h.queue = () => [...new Uint32Array(buf(), call('game', 2), 32).slice(0, call('game', 3))];
   const dec = new TextDecoder();
   h.text = i => { const t = new BigUint64Array(buf(), call('game', 0) + i * 24, 3); return dec.decode(new Uint8Array(buf(), Number(t[0]), Number(t[1]))); };
   return h;

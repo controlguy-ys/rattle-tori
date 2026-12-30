@@ -8,7 +8,7 @@ use crate::math::*;
 use crate::story::*;
 
 pub const MAX_ENTS: usize = 280;
-pub const MAX_PARTS: usize = 700;
+pub const MAX_PARTS: usize = 1100;
 
 pub mod kind {
     pub const NONE: u32 = 0;
@@ -433,6 +433,7 @@ pub struct Game {
     /// The shape of the picture where it is known, and 0 where not.
     pub narrow: f32,
     pub wet_t: f32,
+    pub fx: crate::vfx::Vfx,
 }
 
 pub const GRAVITY: f32 = 24.0;
@@ -493,13 +494,27 @@ impl World {
         g.part_at = (i + 1) % MAX_PARTS;
     }
     pub fn burst(&mut self, p: V3, n: u32, speed: f32, c: u32, size: f32) {
-        for _ in 0..n {
+        for i in 0..n {
             let (a, u, s, l) = {
                 let r = &mut self.game.rng;
                 (r.range(0.0, TAU), r.range(-0.3, 1.0), r.range(0.4, 1.0), r.range(0.5, 1.2))
             };
             let k = (1.0 - u * u).max(0.0).sqrt();
-            self.part(spr::SPARK, p, v3(sin(a) * k, u + 0.3, cos(a) * k) * (speed * s), l, size, c);
+            // Some of them leave a streak.
+            let v = v3(sin(a) * k, u + 0.3, cos(a) * k) * (speed * s);
+            if i % 5 < 2 {
+                self.part(spr::STREAK, p, v * 1.35, l * 0.8, size * 0.17, c);
+            } else {
+                self.part(spr::SPARK, p, v, l, size, c);
+            }
+        }
+        if n >= 12 {
+            self.part(spr::GLOW, p, ZERO, 0.26, size * 9.0, c);
+        }
+        if n >= 22 {
+            self.part(spr::HALO, p, ZERO, 0.5, speed * 0.7, c);
+            self.stars(p, n / 7, speed * 0.8, c, size);
+            self.shock(p, speed, 0.32, 0.5);
         }
     }
 
@@ -1275,6 +1290,9 @@ impl World {
             if p.life > 0.0 {
                 p.life -= dt;
                 p.p = p.p + p.v * dt;
+                if World::fly(p, dt, g.time) {
+                    continue;
+                }
                 p.v = p.v * (1.0 - min(1.8 * dt, 0.9));
                 p.spin += dt * 2.0;
                 if p.kind == spr::SPARK {

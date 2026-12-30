@@ -46,7 +46,10 @@ impl World {
         f.fwd = fwd;
         f.right = UP.cross(fwd).norm();
         f.up = fwd.cross(f.right);
+        let danger = max(1.0 - g.pl.light * 0.018, 0.0);
+        f.vignette = 0.24 + 0.45 * danger + 0.18 * g.bars;
         f.focal = if g.pl.gliding != 0 { 0.86 } else { 0.95 } * upright;
+        self.sway(f);
         f.time = time;
         f.wind = 1.0 + 0.6 * sin(time * 0.3);
         f.grass = g.reach_of_grass;
@@ -62,8 +65,6 @@ impl World {
         }
         f.fade = if g.fade_white != 0 { v3(1.0, 0.98, 0.94) } else { v3(0.015, 0.012, 0.035) };
         f.fade_by = g.fade;
-        let danger = max(1.0 - g.pl.light * 0.018, 0.0);
-        f.vignette = 0.24 + 0.45 * danger + 0.18 * g.bars;
 
         let mut more = crate::draw2::Lights { list: [Lamp { p: ZERO, r: 0.0, c: ZERO, clears: 0.0 }; 40], n: 0 };
         let sky_isles = self.level.realm == 0;
@@ -174,12 +175,13 @@ impl World {
             match e.kind {
                 kind::NONE => {}
                 kind::LANTERN => {
-                    let k = if e.on != 0 { 1.0 + 0.08 * sin(time * 8.0 + i as f32) } else { 0.0 };
+                    // It takes a moment until the shared light arrives.
+                    let k = if e.on != 0 { (1.0 + 0.08 * sin(time * 8.0 + i as f32)) * mix(0.35, 1.0, smooth(0.15, 0.55, e.t)) + 0.9 * smooth(0.15, 0.5, e.t) * (1.0 - smooth(0.5, 1.5, e.t)) } else { 0.0 };
                     put(f, id::LANTERN, M34::yaw(i as f32, e.p), 42000 + slot * 16, k);
                     if e.on != 0 {
                         let p = e.p + UP * 1.56;
-                        light(p, 7.6, WARM, 1.0, cam);
-                        f.sprite(spr::GLOW, p, 1.5, 0xffbe58, 0.62);
+                        light(p, 7.6 * mix(0.7, 1.0, k), WARM * mix(0.4, 1.0, k), 1.0, cam);
+                        f.sprite(spr::GLOW, p, 1.5 * k, 0xffbe58, 0.62);
                     } else if g.has_hint == 1 && (g.hint - e.p).len() < 0.5 {
                         f.sprite(spr::SPARK, e.p + UP * 1.56, 0.5 + 0.15 * sin(time * 4.0), 0xffe9a8, 0.8);
                     }
@@ -340,9 +342,9 @@ impl World {
         }
         if flash > 0.0 {
             let r = (1.0 - flash) * 7.5;
-            for k in 0..64 {
-                let a = k as f32 / 64.0 * TAU;
-                f.sprite(spr::GLOW, g.pl.p + v3(sin(a) * r, 0.35, cos(a) * r), 0.75, 0xbff2ff, 0.85 * flash);
+            for k in 0..40 {
+                let a = k as f32 / 40.0 * TAU;
+                f.sprite(spr::GLOW, g.pl.p + v3(sin(a) * r, 0.35, cos(a) * r), 0.95, 0xbff2ff, 0.55 * flash);
             }
         }
         // Nor does the cloud fill the picture when the camera passes through it.
@@ -521,7 +523,7 @@ impl World {
                     for q in 1..13 {
                         let s = min(q as f32 / 12.0, t);
                         let p = at(s);
-                        f.beam(last, p, 0.5, 0.5, 0xffd98a, 0.55);
+                        f.ribbon(last, p, 0.42, 0.42, 0xffd98a, 0.42);
                         last = p;
                         if s >= t {
                             break;
@@ -546,12 +548,17 @@ impl World {
         }
 
         self.emit2(f, &mut more);
+        self.show_effects(f, &mut more);
         for l in &more.list[..more.n] {
             light(l.p, l.r, l.c, l.clears, cam);
         }
         for p in &g.parts {
             if p.life > 0.0 {
                 let t = p.life / p.full;
+                if p.kind >= spr::STREAK || matches!(p.kind, spr::STAR | spr::SMOKE) {
+                    World::spark(f, p, time);
+                    continue;
+                }
                 let i = f.sprite(p.kind, p.p, p.size * if p.kind == spr::PUFF { 2.0 - t } else { 0.5 + 0.5 * t }, p.c, if p.kind == spr::PUFF { 0.6 * t } else { min(t * 2.0, 1.0) });
                 f.sprites[i].spin = p.spin;
             }

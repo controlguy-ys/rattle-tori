@@ -37,6 +37,22 @@ pub mod spr {
     pub const NOTE: u32 = 8;
     pub const DISC: u32 = 9;
     pub const HEART: u32 = 10;
+    pub const FLAME: u32 = 11;
+    pub const STAR: u32 = 12;
+    pub const SMOKE: u32 = 13;
+    /// A stretch of a ribbon, whose ends meet those of the next.
+    pub const RIBBON: u32 = 14;
+    pub const HOOP: u32 = 15;
+    // From here on they lie flat on the ground.
+    pub const SHOCK: u32 = 16;
+    pub const RUNE: u32 = 17;
+    pub const DUST: u32 = 18;
+    // From here on only particles have them, which are drawn as something of the above.
+    pub const STREAK: u32 = 32;
+    pub const EMBER: u32 = 33;
+    pub const DROP: u32 = 34;
+    pub const FIRE: u32 = 35;
+    pub const HALO: u32 = 36;
 }
 
 #[derive(Clone, Copy)]
@@ -84,7 +100,8 @@ pub struct Ball {
 }
 
 pub const MAX_INST: usize = 640;
-pub const MAX_SPRITES: usize = 1500;
+pub const MAX_SPRITES: usize = 2600;
+pub const MAX_SHOCKS: usize = 4;
 pub const MAX_LAMPS: usize = 16;
 pub const MAX_BALLS: usize = 24;
 pub const MAX_WAVES: usize = 6;
@@ -142,6 +159,18 @@ pub struct Frame {
     /// How soft everything gets that is nearer or farther than this.
     pub blur: f32,
     pub blur_at: f32,
+    /// Waves that bend the picture: where on the screen, in its heights from the middle, how wide, and how much.
+    pub shocks: [[f32; 4]; MAX_SHOCKS],
+    pub nshocks: u32,
+    /// How much the edges of the picture rush past, and away from where.
+    pub rush: f32,
+    pub rush_x: f32,
+    pub rush_y: f32,
+    /// How far its colors come apart.
+    pub split: f32,
+    /// How much brighter it is than usual, and how long the streaks of its lights are.
+    pub expose: f32,
+    pub flare: f32,
 }
 
 impl Frame {
@@ -175,6 +204,15 @@ impl Frame {
         let i = self.sprite(spr::BEAM, p, a, c, strength);
         self.sprites[i].q = q;
         self.sprites[i].size2 = b;
+    }
+    pub fn ribbon(&mut self, p: V3, q: V3, a: f32, b: f32, c: u32, strength: f32) {
+        let i = self.sprite(spr::RIBBON, p, a, c, strength);
+        self.sprites[i].q = q;
+        self.sprites[i].size2 = b;
+    }
+    pub fn turned(&mut self, kind: u32, p: V3, size: f32, c: u32, strength: f32, spin: f32) {
+        let i = self.sprite(kind, p, size, c, strength);
+        self.sprites[i].spin = spin;
     }
     pub fn lamp(&mut self, p: V3, r: f32, c: V3, clears: f32) {
         let i = self.nlamps as usize;
